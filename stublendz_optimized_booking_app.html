@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>STUBLENDZ Barbershop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body { margin: 0; font-family: Arial, sans-serif; background: #0f0f0f; color: white; }
+header { background: #111; padding: 20px; text-align: center; border-bottom: 2px solid gold; }
+h1 { color: gold; }
+.container { padding: 20px; max-width: 1000px; margin: auto; }
+.card { background: #1a1a1a; padding: 15px; margin: 10px 0; border-radius: 10px; transition: 0.3s; }
+.card:hover { transform: scale(1.02); }
+input, select, button, textarea { width: 100%; padding: 10px; margin: 5px 0; border-radius: 5px; border: none; }
+button { background: gold; color: black; font-weight: bold; cursor: pointer; }
+button:hover { background: #d4af37; }
+button:disabled { background: gray; cursor: not-allowed; }
+.slot { padding: 10px; background: #222; margin: 5px; cursor: pointer; border-radius: 5px; text-align: center; border:1px solid transparent; }
+.slot.taken { background: darkred; cursor: not-allowed; }
+.slot.selected { border:1px solid gold; background:#333; }
+#dashboard, #loginBox { display: none; }
+.review { background:#222; padding:10px; margin:5px 0; border-radius:5px; }
+small { color: gray; }
+.notice { color: #0f0; }
+.error { color: #ff6b6b; }
+a { color: gold; text-decoration: none; }
+a:hover { text-decoration: underline; }
+</style>
+</head>
+
+<body>
+<header>
+    <h1>STUBLENDZ</h1>
+    <p>Fresh Cuts • Clean Fades • Professional Barbering</p>
+    <p>📍 <a href="https://www.google.com/maps/search/?api=1&query=5305+Bain+St+Jurupa+Valley+CA" target="_blank">5305 Bain St, Jurupa Valley, CA</a></p>
+    <p>📞 <a href="tel:19096781981">909-678-1981</a> | ✉️ <a href="mailto:moralesbusiness23@gmail.com">moralesbusiness23@gmail.com</a></p>
+    <p>🕒 10AM - 6PM Everyday</p>
+</header>
+
+<div class="container">
+
+<div class="card">
+    <h2>Book Appointment</h2>
+
+    <input id="name" placeholder="Your Name">
+    <input id="phone" placeholder="Phone Number">
+    <input type="date" id="date">
+
+    <select id="service">
+        <option>Haircut - $25</option>
+        <option>Fade + Beard - $35</option>
+        <option>Full Style - $45</option>
+        <option>VIP After Hours - $60</option>
+    </select>
+
+    <h3>Select Time</h3>
+    <div id="slots"></div>
+
+    <button id="bookBtn" onclick="book()">Book Appointment</button>
+    <p id="status"></p>
+
+    <h3>Cancel Your Booking</h3>
+    <input id="cancelId" placeholder="Booking ID">
+    <input id="cancelPhone" placeholder="Phone Number">
+    <button onclick="cancelBookingUser()">Cancel My Booking</button>
+</div>
+
+<div class="card">
+    <h2>Reviews</h2>
+    <textarea id="reviewText" placeholder="Leave a review"></textarea>
+    <button onclick="addReview()">Post Review</button>
+    <div id="reviews"></div>
+</div>
+
+<div class="card">
+    <h2>Owner Dashboard</h2>
+    <button onclick="showLogin()">Login</button>
+</div>
+
+<div id="loginBox" class="card">
+    <input id="adminPass" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+</div>
+
+<div id="dashboard" class="card">
+    <h2>Bookings Dashboard</h2>
+    <div id="bookings"></div>
+</div>
+
+</div>
+
+<script>
+const App = (()=>{
+
+const slots = ["10AM","11AM","12PM","1PM","2PM","3PM","4PM","5PM","6PM"];
+let selectedTime = null;
+
+const ADMIN_PASS = "trapgod195";
+
+const getBookings = ()=> JSON.parse(localStorage.getItem("bookings") || "[]");
+const setBookings = (b)=> localStorage.setItem("bookings", JSON.stringify(b));
+
+function showMessage(msg, isError=false){
+    const status = document.getElementById("status");
+    status.innerText = msg;
+    status.className = isError ? "error" : "notice";
+}
+
+function loadSlots(){
+    const container = document.getElementById("slots");
+    container.innerHTML = "";
+
+    let bookings = getBookings();
+    let date = document.getElementById("date").value;
+
+    slots.forEach(time=>{
+        let taken = bookings.find(b=>b.time===time && b.date===date);
+
+        let div = document.createElement("div");
+        div.className = "slot" + (taken ? " taken":"") + (selectedTime===time?" selected":"");
+        div.innerText = taken ? time + " (Taken)" : time;
+
+        if(!taken){
+            div.onclick = ()=>{
+                selectedTime=time;
+                loadSlots();
+                showMessage("Selected " + time);
+            };
+        }
+
+        container.appendChild(div);
+    });
+}
+
+function validateInputs(name, phone, date){
+    if(!name || !phone || !date || !selectedTime) return "Please fill everything";
+
+    let today = new Date().toISOString().split("T")[0];
+    if(date < today) return "Cannot book past dates";
+
+    phone = phone.replace(/\D/g,'');
+    if(phone.length < 10) return "Invalid phone number";
+
+    return null;
+}
+
+function book(){
+    let name = document.getElementById("name").value.trim();
+    let phone = document.getElementById("phone").value.trim();
+    let service = document.getElementById("service").value;
+    let date = document.getElementById("date").value;
+
+    let error = validateInputs(name, phone, date);
+    if(error){ showMessage(error, true); return; }
+
+    let bookings = getBookings();
+
+    if(bookings.find(b=>b.time===selectedTime && b.date===date)){
+        showMessage("Time already booked", true);
+        return;
+    }
+
+    let id = "STU-" + Date.now();
+
+    bookings.push({id,name,phone,service,time:selectedTime,date,status:"pending"});
+    setBookings(bookings);
+
+    showMessage("Booking successful! ID: " + id);
+    selectedTime=null;
+
+    loadSlots();
+    loadDashboard();
+}
+
+function cancelBookingUser(){
+    let id = document.getElementById("cancelId").value.trim();
+    let phone = document.getElementById("cancelPhone").value.trim();
+
+    let bookings = getBookings();
+    let updated = bookings.filter(b => !(b.id===id && b.phone===phone));
+
+    if(updated.length === bookings.length){
+        showMessage("No booking found", true);
+    } else {
+        setBookings(updated);
+        showMessage("Booking cancelled");
+        loadSlots();
+        loadDashboard();
+    }
+}
+
+function acceptBooking(id){
+    let bookings = getBookings().map(b => b.id===id ? {...b, status:"accepted"} : b);
+    setBookings(bookings);
+    loadDashboard();
+}
+
+function cancelBookingOwner(id){
+    let bookings = getBookings().filter(b => b.id!==id);
+    setBookings(bookings);
+    loadDashboard();
+    loadSlots();
+}
+
+function addReview(){
+    let text = document.getElementById("reviewText").value.trim();
+    if(!text){ showMessage("Write something", true); return; }
+
+    let reviews = JSON.parse(localStorage.getItem("reviews") || "[]");
+    reviews.push({text, date:new Date().toLocaleString()});
+    localStorage.setItem("reviews", JSON.stringify(reviews));
+
+    document.getElementById("reviewText").value="";
+    loadReviews();
+}
+
+function loadReviews(){
+    let reviews = JSON.parse(localStorage.getItem("reviews") || "[]");
+    let box = document.getElementById("reviews");
+    box.innerHTML="";
+
+    reviews.slice().reverse().forEach(r=>{
+        let div = document.createElement("div");
+        div.className="review";
+        div.innerHTML = r.text + "<br><small>"+r.date+"</small>";
+        box.appendChild(div);
+    });
+}
+
+function showLogin(){ document.getElementById("loginBox").style.display="block"; }
+
+function login(){
+    let pass = document.getElementById("adminPass").value;
+    if(pass === ADMIN_PASS){
+        document.getElementById("dashboard").style.display="block";
+        loadDashboard();
+        showMessage("Logged in");
+    } else showMessage("Wrong password", true);
+}
+
+function loadDashboard(){
+    let bookings = getBookings();
+    let box = document.getElementById("bookings");
+    box.innerHTML="";
+
+    bookings.forEach(b=>{
+        let div = document.createElement("div");
+        div.className="card";
+        div.innerHTML = `
+            <b>${b.name}</b><br>
+            ${b.date} - ${b.time}<br>
+            ${b.service}<br>
+            Status: ${b.status}<br>
+            ID: ${b.id}<br>
+            <button onclick="acceptBooking('${b.id}')">Accept</button>
+            <button onclick="cancelBookingOwner('${b.id}')">Cancel</button>
+        `;
+        box.appendChild(div);
+    });
+}
+
+document.getElementById("date").addEventListener("change", loadSlots);
+
+loadSlots();
+loadReviews();
+
+return { book, cancelBookingUser, acceptBooking, cancelBookingOwner, addReview, showLogin, login };
+})();
+
+// expose globally
+window.book = App.book;
+window.cancelBookingUser = App.cancelBookingUser;
+window.acceptBooking = App.acceptBooking;
+window.cancelBookingOwner = App.cancelBookingOwner;
+window.addReview = App.addReview;
+window.showLogin = App.showLogin;
+window.login = App.login;
+
+// tests
+console.assert(typeof window.book === "function", "book works");
+console.assert(document.querySelector("a[href^='tel:']"), "phone link exists");
+console.assert(document.querySelector("a[href^='mailto:']"), "email link exists");
+
+</script>
+
+</body>
+</html>
